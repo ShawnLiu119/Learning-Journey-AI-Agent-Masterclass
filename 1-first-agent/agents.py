@@ -6,9 +6,26 @@ from datetime import datetime
 import json
 import os
 
-load_dotenv()
+#test the environment variables are loaded
+# Force remove any cached OpenAI API key from environment
+if "OPENAI_API_KEY" in os.environ:
+    del os.environ["OPENAI_API_KEY"]
 
-client = OpenAI()
+# Now load fresh from . env
+load_dotenv(override=True)  # Force override any existing values
+
+# Verify it loaded
+api_key = os.getenv("OPENAI_API_KEY")
+print(f"✅ API Key loaded: {api_key[: 20] if api_key else 'None'}...  {api_key[-20:] if api_key else 'None'}")
+
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+# test api valid
+response = client.models.list()
+print("✅ API Key is valid!")
+print(f"Available models: {len(response.data)}")
+
+
+
 model = os.getenv('OPENAI_MODEL', 'gpt-4o')
 
 configuration = asana.Configuration()
@@ -46,6 +63,23 @@ def create_asana_task(task_name, due_on="today"):
         return json.dumps(api_response, indent=2)
     except ApiException as e:
         return f"Exception when calling TasksApi->create_task: {e}"
+    
+#function for updating task
+def update_asana_task(task_name, due_on, notes, color):
+    body = {"data": 
+        {
+            "name": task_name,
+            "due_on": due_on,
+            "notes": notes,
+            
+        }
+    }
+
+    project_gid = [os.getenv("ASANA_PROJECT_ID", "")]
+    try:
+        api_response = tasks_api_instance.update_project(body, project_gid, {})
+    except ApiException as e:
+        print("Exception when calling ProjectsApi->update_project: %s\n" % e)
 
 def get_tools():
     tools = [
@@ -120,6 +154,11 @@ def prompt_ai(messages):
     return response_message.content
 
 def main():
+
+    # each message has 3 roles:
+    # -- system: background context for the Agent, mostly define the AI's identity('you are a coach'); tone('profession, casual'), and constraint('do not provide medical advice')
+    # -- User: message command from user
+    # -- assistant:reply from the AI, forming the conversation flow
     messages = [
         {
             "role": "system",
@@ -129,11 +168,15 @@ def main():
 
     while True:
         user_input = input("Chat with AI (q to quit): ").strip()
+        #input() pauses your program and waits for the user to type something in the terminal/console
+        #The "Chat... (q to quit):" will be display to the user before they type
+        #.strip(), remove extra spaces before/after what user types in
         
         if user_input == 'q':
             break  
 
         messages.append({"role": "user", "content": user_input})
+        # systme + user input was feed prompting to the AI
         ai_response = prompt_ai(messages)
 
         print(ai_response)
